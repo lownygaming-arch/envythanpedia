@@ -1,6 +1,21 @@
+# Stage 1: Build Vite assets
+FROM node:20-alpine AS assets
+
+WORKDIR /app
+
+COPY package*.json ./
+
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+COPY . .
+
+RUN npm run build
+
+
+# Stage 2: Laravel + Apache
 FROM php:8.2-apache
 
-# Install PHP extensions and dependencies
+# Install PHP extensions
 RUN apt-get update && apt-get install -y \
     git unzip curl \
     libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
@@ -16,8 +31,11 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-# Copy project files
+# Copy Laravel project
 COPY . .
+
+# Copy compiled Vite assets
+COPY --from=assets /app/public/build ./public/build
 
 # Install Laravel dependencies
 RUN composer install \
@@ -41,4 +59,4 @@ RUN chown -R www-data:www-data storage bootstrap/cache
 
 EXPOSE 10000
 
-CMD ["sh", "-c", "php artisan config:clear && php artisan migrate --force && apache2-foreground"]
+CMD ["apache2-foreground"]
